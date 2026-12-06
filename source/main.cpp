@@ -86,23 +86,26 @@ static void inspectPbp(const char* path)
              offsetsValid ? "looks valid" : "contains out-of-range or unordered values");
 }
 
-static bool isPspFile(const char* name)
+static bool hasExtension(const char* path, const char* wanted)
 {
-    const char* dot = strrchr(name, '.');
+    const char* dot = strrchr(path, '.');
     if (!dot) return false;
 
-    char ext[8] = {};
-    int i = 0;
-    while (dot[i] && i < 7) {
-        char c = dot[i];
-        if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
-        ext[i] = c;
-        ++i;
+    while (*dot && *wanted) {
+        char a = *dot++;
+        char b = *wanted++;
+        if (a >= 'A' && a <= 'Z') a = (char)(a - 'A' + 'a');
+        if (b >= 'A' && b <= 'Z') b = (char)(b - 'A' + 'a');
+        if (a != b) return false;
     }
+    return *dot == '\\0' && *wanted == '\\0';
+}
 
-    return strcmp(ext, ".iso") == 0 ||
-           strcmp(ext, ".cso") == 0 ||
-           strcmp(ext, ".pbp") == 0;
+static bool isPspFile(const char* name)
+{
+    return hasExtension(name, ".iso") ||
+           hasExtension(name, ".cso") ||
+           hasExtension(name, ".pbp");
 }
 
 static bool addGame(const char* displayName, const char* path)
@@ -249,7 +252,7 @@ int main()
         if ((keysDown & KEY_A) && gameCount > 0) {
             const char* path = gamePaths[selected];
             const char* dot = strrchr(path, '.');
-            if (dot && (strcmp(dot, ".PBP") == 0 || strcmp(dot, ".pbp") == 0))
+            if (dot && hasExtension(path, ".pbp"))
                 inspectPbp(path);
             else
                 snprintf(pbpInfo, sizeof(pbpInfo),
