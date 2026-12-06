@@ -54,16 +54,25 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
         return false;
     }
 
+    u16 elfType = readLe16(&elf[16]);
     u16 machine = readLe16(&elf[18]);
     u32 entry = readLe32(&elf[24]);
     u32 programOffset = readLe32(&elf[28]);
+    u32 sectionOffset = readLe32(&elf[32]);
+    u16 elfHeaderSize = readLe16(&elf[40]);
     u16 programEntrySize = readLe16(&elf[42]);
     u16 programCount = readLe16(&elf[44]);
+    u16 sectionEntrySize = readLe16(&elf[46]);
+    u16 sectionCount = readLe16(&elf[48]);
 
-    if (programCount > 128 || (programCount > 0 && programEntrySize < 32) ||
+    if (elfHeaderSize < 52 ||
+        (elfType != 2 && elfType != 3) ||
+        (programCount > 0 && programEntrySize < 32) ||
         programOffset > end - start ||
         (programCount > 0 && (u32)programCount >
-         (end - start - programOffset) / programEntrySize)) {
+         (end - start - programOffset) / programEntrySize) ||
+        (sectionCount > 0 && (sectionEntrySize < 40 || sectionOffset > end - start ||
+         (u32)sectionCount > (end - start - sectionOffset) / sectionEntrySize))) {
         snprintf(info, infoSize, "ELF header found, but program-header bounds are invalid.");
         return false;
     }
@@ -107,10 +116,12 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
     }
 
     snprintf(info, infoSize,
-             "%s ELF; entry 0x%08lX (%s); %u headers; %u loadable / %u executable segments; %lu memory bytes; %s.",
+             "%s ELF (%s); entry 0x%08lX (%s); %u program / %u section headers; %u loadable / %u executable segments; %lu memory bytes; %s.",
              machine == 8 ? "MIPS" : "Unknown-machine",
+             elfType == 2 ? "EXEC" : "DYN",
              (unsigned long)entry, entryPointMapped ? "executable" : "not executable",
-             (unsigned int)programCount, loadableSegments, executableSegments,
+             (unsigned int)programCount, (unsigned int)sectionCount,
+             loadableSegments, executableSegments,
              totalMemoryBytes, segmentsValid ? "segment bounds valid" : "invalid segment bounds found");
     return machine == 8 && segmentsValid && loadableSegments > 0 && entryPointMapped;
 }
