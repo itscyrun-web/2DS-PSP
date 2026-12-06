@@ -110,9 +110,14 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
         u32 fileBytes = readLe32(&ph[16]);
         u32 memoryBytes = readLe32(&ph[20]);
         u32 flags = readLe32(&ph[24]);
+        u32 alignment = readLe32(&ph[28]);
         if (segmentType == 1) { // PT_LOAD
+            bool alignmentValid = alignment <= 1 ||
+                (((alignment & (alignment - 1)) == 0) &&
+                 (fileOffset % alignment) == (virtualAddress % alignment));
             if (fileOffset > end - start || fileBytes > end - start - fileOffset ||
                 memoryBytes < fileBytes ||
+                !alignmentValid ||
                 (unsigned long long)virtualAddress + memoryBytes > 0x100000000ULL) {
                 segmentsValid = false;
                 continue;
@@ -149,6 +154,10 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
         }
         if ((sectionFlags & 4) && sectionType != 8)
             ++executableSections;
+    }
+
+    if ((entry & 3) != 0) {
+        entryPointMapped = false;
     }
 
     snprintf(info, infoSize,
