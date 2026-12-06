@@ -197,7 +197,10 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
              (sectionAddress % sectionAlignment));
         bool addressRangeValid = !(sectionFlags & 2) ||
             (unsigned long long)sectionAddress + sectionBytes <= 0x100000000ULL;
-        if (!alignmentValid || !addressRangeValid ||
+        // Sections that are not allocated into memory must not claim a
+        // runtime address. SHF_ALLOC sections are checked for 32-bit wrap.
+        bool nonAllocatedAddressValid = (sectionFlags & 2) || sectionAddress == 0;
+        if (!alignmentValid || !addressRangeValid || !nonAllocatedAddressValid ||
             (sectionType != 8 &&
              (sectionFileOffset > end - start ||
               sectionBytes > end - start - sectionFileOffset))) {
