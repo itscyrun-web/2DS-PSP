@@ -15,7 +15,7 @@ static int selected = 0;
 static bool pspFolderAvailable = false;
 static bool homebrewFolderAvailable = false;
 static char statusMessage[NAME_SIZE] = "Put PSP files in /roms/psp or homebrew in /PSP/GAME";
-static char pbpInfo[512] = "Press A on a PBP file to inspect its header.";
+static char pbpInfo[768] = "Press A on a PBP file to inspect its header.";
 
 static u32 readLe32(const unsigned char* bytes)
 {
@@ -28,6 +28,50 @@ static u32 readLe32(const unsigned char* bytes)
 static u16 readLe16(const unsigned char* bytes)
 {
     return (u16)bytes[0] | ((u16)bytes[1] << 8);
+}
+
+static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t infoSize)
+{
+    if (!file || !info || end <= start || end - start < 52) {
+        snprintf(info, infoSize, "DATA.PSP section is too small for an ELF header.");
+        return false;
+    }
+
+    unsigned char elf[52];
+    if (fseek(file, (long)start, SEEK_SET) != 0 ||
+        fread(elf, 1, sizeof(elf), file) != sizeof(elf)) {
+        snprintf(info, infoSize, "Could not read DATA.PSP ELF header.");
+        return false;
+    }
+
+    if (elf[0] != 0x7F || elf[1] != 'E' || elf[2] != 'L' || elf[3] != 'F') {
+        snprintf(info, infoSize, "DATA.PSP is not an ELF executable.");
+        return false;
+    }
+
+    if (elf[4] != 1 || elf[5] != 1) {
+        snprintf(info, infoSize, "ELF found, but it is not 32-bit little-endian.");
+        return false;
+    }
+
+    u16 machine = readLe16(&elf[18]);
+    u32 entry = readLe32(&elf[24]);
+    u32 programOffset = readLe32(&elf[28]);
+    u16 programEntrySize = readLe16(&elf[42]);
+    u16 programCount = readLe16(&elf[44]);
+
+    if (programCount > 128 || (programCount > 0 && programEntrySize < 32) ||
+        programOffset > end - start ||
+        (programCount > 0 && (u32)programCount >
+         (end - start - programOffset) / programEntrySize)) {
+        snprintf(info, infoSize, "ELF header found, but program-header bounds are invalid.");
+        return false;
+    }
+
+    snprintf(info, infoSize, "%s ELF; entry 0x%08lX; %u program headers.",
+             machine == 8 ? "MIPS" : "Unknown-machine",
+             (unsigned long)entry, (unsigned int)programCount);
+    return machine == 8;
 }
 
 static bool readPbpTitle(FILE* file, u32 start, u32 end, char* title, size_t titleSize)
@@ -132,20 +176,24 @@ static void inspectPbp(const char* path)
     char title[128] = {};
     bool titleFound = offsetsValid && offsets[1] > offsets[0] &&
         readPbpTitle(file, offsets[0], offsets[1], title, sizeof(title));
+    char elfInfo[160] = "DATA.PSP section bounds are invalid.";
+    if (offsetsValid && offsets[7] > offsets[6])
+        inspectPspElf(file, offsets[6], offsets[7], elfInfo, sizeof(elfInfo));
     fclose(file);
 
     snprintf(pbpInfo, sizeof(pbpInfo),
              "PBP HEADER: VALID\\nTitle: %.100s\\nSize: %ld bytes\\nVersion: 0x%08lX\\n"
              "PARAM %lu  ICON0 %lu  ICON1 %lu  PIC0 %lu\\n"
              "PIC1 %lu  SND0 %lu  DATA.PSP %lu  DATA.PSAR %lu\\n"
-             "Offsets: %s",
+             "Offsets: %s\\nPSP ELF: %.145s",
              titleFound ? title : "Not found",
              fileSize, (unsigned long)version,
              (unsigned long)offsets[0], (unsigned long)offsets[1],
              (unsigned long)offsets[2], (unsigned long)offsets[3],
              (unsigned long)offsets[4], (unsigned long)offsets[5],
              (unsigned long)offsets[6], (unsigned long)offsets[7],
-             offsetsValid ? "valid-looking" : "invalid / unordered");
+             offsetsValid ? "valid-looking" : "invalid / unordered",
+             elfInfo);
 }
 
 static bool hasExtension(const char* path, const char* wanted)
