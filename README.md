@@ -2,28 +2,28 @@
 
 An experimental C++ homebrew project exploring whether PSP software can be supported on the New Nintendo 2DS XL.
 
-> **Status:** Early development. The app builds as a native 3DS homebrew program and can browse PSP files on the SD card. It does not run PSP games yet, and it is not a PPSSPP port.
+> **Status:** Early development. The app builds as a native 3DS homebrew program, browses PSP files, and can inspect the basic header of selected PBP files. It does not run PSP games yet, and it is not a PPSSPP port.
 
 ## Current milestones
 
 - [x] Create a native 3DS `.3dsx` application shell
 - [x] Build automatically with GitHub Actions
 - [x] Add an SD-card PSP file browser for `.iso`, `.cso`, and `.pbp` files
-- [ ] Read and validate a selected PSP file
+- [x] Read and validate the basic header and section-offset table of a selected PBP file
 - [x] Create a starter list of free PSP homebrew test titles
 - [x] Scan the standard PSP/GAME homebrew folder layout
 - [ ] Research PSP CPU (MIPS) emulation on the 3DS ARM11
 - [ ] Research graphics and audio translation
 - [ ] Prototype a tiny PSP homebrew test program
 
-## Try the file browser
+## Try the file browser and PBP inspector
 
 1. Create a folder named `roms/psp` at the root of your 2DS SD card.
-2. Put PSP files you are legally allowed to use in that folder.
+2. Put PSP files you are legally allowed to use in that folder, or place homebrew apps in `PSP/GAME/<game>/EBOOT.PBP`.
 3. Launch `2DS-PSP.3dsx` from the Homebrew Launcher.
-4. Use **Up/Down** to select a file, **A** to select it, and **Y** to rescan.
+4. Use **Up/Down** to select a file, **A** to inspect a selected PBP file, and **Y** to rescan.
 
-The browser recognizes `.iso`, `.cso`, and `.pbp` files in `/roms/psp`, and detects homebrew apps with `PSP/GAME/<game>/EBOOT.PBP`. Selecting a file only displays its name; it does not load or emulate the game yet. See [HOMEBREW_GAMES.md](HOMEBREW_GAMES.md) for a starter list of free PSP homebrew projects to investigate. Game files are not bundled.
+The browser recognizes `.iso`, `.cso`, and `.pbp` files in `/roms/psp`, and detects homebrew apps with `PSP/GAME/<game>/EBOOT.PBP`. The PBP inspector checks the PBP magic value, reads the version and eight section offsets, and reports whether the offsets appear to be in range and ordered. It does not extract, load, or emulate the game yet. See [HOMEBREW_GAMES.md](HOMEBREW_GAMES.md) for a starter list of free PSP homebrew projects to investigate. Game files are not bundled.
 
 ## Hardware reality check
 
@@ -45,7 +45,7 @@ Copy the generated `.3dsx` file to a folder on your SD card, for example `/3ds/2
 
 ## Project layout
 
-- `source/main.cpp` — app entry point and PSP file browser
+- `source/main.cpp` — app entry point, PSP file browser, and PBP header inspector
 - `HOMEBREW_GAMES.md` — curated free homebrew starter list
 - `Makefile` — devkitPro 3DS build configuration
 - `.github/workflows/build.yml` — automated build
