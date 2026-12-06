@@ -195,6 +195,49 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
         entryPointMapped = false;
     }
 
+    // Check every section name offset against the selected string table.
+    if (sectionCount > 0 && sectionNameIndex != 0 && sectionsValid) {
+        unsigned char nameSection[40];
+        long namePosition = (long)start + (long)sectionOffset +
+                            (long)(sectionNameIndex * sectionEntrySize);
+        if (fseek(file, namePosition, SEEK_SET) != 0 ||
+            fread(nameSection, 1, sizeof(nameSection), file) != sizeof(nameSection)) {
+            sectionsValid = false;
+        } else {
+            u32 namesOffset = readLe32(&nameSection[16]);
+            u32 namesBytes = readLe32(&nameSection[20]);
+            for (u32 i = 0; i < sectionCount && sectionsValid; ++i) {
+                unsigned char sh[40];
+                long shPosition = (long)start + (long)sectionOffset +
+                                  (long)(i * sectionEntrySize);
+                if (fseek(file, shPosition, SEEK_SET) != 0 ||
+                    fread(sh, 1, sizeof(sh), file) != sizeof(sh)) {
+                    sectionsValid = false;
+                    break;
+                }
+                u32 nameOffset = readLe32(&sh[0]);
+                if (nameOffset >= namesBytes && nameOffset != 0) {
+                    sectionsValid = false;
+                    break;
+                }
+                if (nameOffset != 0) {
+                    bool terminated = false;
+                    for (u32 j = nameOffset; j < namesBytes; ++j) {
+                        int ch = fgetc(file);
+                        if (ch == EOF) break;
+                        if (ch == 0) {
+                            terminated = true;
+                            break;
+                        }
+                    }
+                    if (!terminated) sectionsValid = false;
+                }
+                if (fseek(file, (long)start + namesOffset + nameOffset, SEEK_SET) != 0)
+                    sectionsValid = false;
+            }
+        }
+    }
+
     snprintf(info, infoSize,
              "%s ELF (%s); entry 0x%08lX (%s); %u program / %u section headers; %u loadable / %u executable segments; %u executable sections; %lu memory bytes; %s / %s.",
              machine == 8 ? "MIPS" : "Unknown-machine",
