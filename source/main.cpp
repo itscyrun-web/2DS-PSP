@@ -4,13 +4,17 @@
 #include <cstring>
 
 static const char* PSP_FOLDER = "sdmc:/roms/psp";
+static const char* HOMEBREW_FOLDER = "sdmc:/PSP/GAME";
 static const int MAX_GAMES = 64;
 static const int NAME_SIZE = 256;
+
 static char games[MAX_GAMES][NAME_SIZE];
+static char gamePaths[MAX_GAMES][NAME_SIZE];
 static int gameCount = 0;
 static int selected = 0;
-static bool folderAvailable = false;
-static char statusMessage[NAME_SIZE] = "Put PSP files in sdmc:/roms/psp";
+static bool pspFolderAvailable = false;
+static bool homebrewFolderAvailable = false;
+static char statusMessage[NAME_SIZE] = "Put PSP files in /roms/psp or homebrew in /PSP/GAME";
 
 static bool isPspFile(const char* name)
 {
@@ -31,66 +35,85 @@ static bool isPspFile(const char* name)
            strcmp(ext, ".pbp") == 0;
 }
 
-static void scanPspFolder()
+static bool addGame(const char* displayName, const char* path)
 {
-    gameCount = 0;
-    selected = 0;
-    folderAvailable = false;
+    if (gameCount >= MAX_GAMES) return false;
 
+    strncpy(games[gameCount], displayName, NAME_SIZE - 1);
+    games[gameCount][NAME_SIZE - 1] = '\0';
+    strncpy(gamePaths[gameCount], path, NAME_SIZE - 1);
+    gamePaths[gameCount][NAME_SIZE - 1] = '\0';
+    ++gameCount;
+    return true;
+}
+
+static void scanLoosePspFiles()
+{
     DIR* dir = opendir(PSP_FOLDER);
-    if (!dir) {
-        snprintf(statusMessage, sizeof(statusMessage),
-                 "Folder missing. Create /roms/psp on SD card.");
-        return;
-    }
+    if (!dir) return;
 
-    folderAvailable = true;
+    pspFolderAvailable = true;
     struct dirent* entry;
     while ((entry = readdir(dir)) != NULL && gameCount < MAX_GAMES) {
-        if (entry->d_name[0] == '.') continue;
-        if (!isPspFile(entry->d_name)) continue;
+        if (entry->d_name[0] == '.' || !isPspFile(entry->d_name))
+            continue;
 
-        strncpy(games[gameCount], entry->d_name, NAME_SIZE - 1);
-        games[gameCount][NAME_SIZE - 1] = '\0';
-        ++gameCount;
+        char fullPath[NAME_SIZE];
+        snprintf(fullPath, sizeof(fullPath), "%s/%s", PSP_FOLDER, entry->d_name);
+        addGame(entry->d_name, fullPath);
     }
 
     closedir(dir);
-
-    if (gameCount == 0)
-        snprintf(statusMessage, sizeof(statusMessage), "No .ISO, .CSO, or .PBP files found.");
-    else
-        snprintf(statusMessage, sizeof(statusMessage), "Found %d PSP file(s). Select one to inspect.", gameCount);
 }
 
-static void drawScreens()
+static void scanPspHomebrew()
 {
-    consoleSelect(NULL);
-    consoleClear();
+    DIR* dir = opendir(HOMEBREW_FOLDER);
+    if (!dir) return;
 
-    printf("2DS-PSP  |  PSP FILE BROWSER\n");
-    printf("--------------------------------\n");
-    printf("Folder: /roms/psp\n\n");
+    homebrewFolderAvailable = true;
+    struct dirent* entry;
+    while ((entry = readdir(dir)) != NULL && gameCount < MAX_GAMES) {
+        if (entry->d_name[0] == '.') continue;
 
-    if (!folderAvailable) {
-        printf("The PSP folder is not available yet.\n");
-        printf("Create this folder on your SD card:\n\n");
-        printf("  /roms/psp\n\n");
-        printf("Then add your own PSP game files.\n");
-    } else if (gameCount == 0) {
-        printf("No supported files were found.\n\n");
-        printf("Supported file types: ISO, CSO, PBP\n");
-    } else {
-        int first = (selected / 8) * 8;
-        for (int i = first; i < gameCount && i < first + 8; ++i) {
-            printf("%s %s\n", i == selected ? ">" : " ", games[i]);
-        }
-        printf("\nFile %d of %d\n", selected + 1, gameCount);
+        char gameDirectory[NAME_SIZE];
+        char ebootPath[NAME_SIZE];
+        snprintf(gameDirectory, sizeof(gameDirectory), "%s/%s", HOMEBREW_FOLDER, entry->d_name);
+
+        DIR* gameDir = opendir(gameDirectory);
+        if (!gameDir) continue;
+        closedir(gameDir);
+
+        snprintf(ebootPath, sizeof(ebootPath), "%s/EBOOT.PBP", gameDirectory);
+        FILE* eboot = fopen(ebootPath, "rb");
+        if (!eboot) continue;
+        fclose(eboot);
+
+        char displayName[NAME_SIZE];
+        snprintf(displayName, sizeof(displayName), "%s [Homebrew]", entry->d_name);
+        addGame(displayName, ebootPath);
     }
 
-    printf("\n%s\n", statusMessage);
+    closedir(dir);
+}
 
-    consoleSelect(NULL);
+static void scanPspFolders()
+{
+    gameCount = 0;
+    selected = 0;
+    pspFolderAvailable = false;
+    homebrewFolderAvailable = false;
+
+    scanLoosePspFiles();
+    scanPspHomebrew();
+
+    if (gameCount == 0) {
+        snprintf(statusMessage, sizeof(statusMessage),
+                 "No games found. Check /roms/psp and /PSP/GAME.");
+    } else {
+        snprintf(statusMessage, sizeof(statusMessage),
+                 "Found %d PSP file(s) or homebrew app(s).", gameCount);
+    }
 }
 
 int main()
@@ -102,27 +125,26 @@ int main()
     consoleInit(GFX_TOP, &topScreen);
     consoleInit(GFX_BOTTOM, &bottomScreen);
 
-    scanPspFolder();
+    scanPspFolders();
 
     while (aptMainLoop()) {
         consoleSelect(&topScreen);
         consoleClear();
-        printf("2DS-PSP  |  PSP FILE BROWSER\n");
+        printf("2DS-PSP  |  GAME BROWSER\n");
         printf("--------------------------------\n");
-        printf("Folder: /roms/psp\n\n");
+        printf("Scanning two SD card locations:\n");
+        printf(" /roms/psp (ISO / CSO / PBP)\n");
+        printf(" /PSP/GAME/*/EBOOT.PBP\n\n");
 
-        if (!folderAvailable) {
-            printf("Create this folder on your SD card:\n\n");
-            printf("  /roms/psp\n\n");
-            printf("Then add your own PSP files.\n");
-        } else if (gameCount == 0) {
-            printf("No supported files found.\n\n");
-            printf("Supported: .ISO  .CSO  .PBP\n");
+        if (gameCount == 0) {
+            printf("No supported games found.\n\n");
+            printf("Add files to either folder above,\n");
+            printf("then press Y to scan again.\n");
         } else {
             int first = (selected / 8) * 8;
             for (int i = first; i < gameCount && i < first + 8; ++i)
                 printf("%s %s\n", i == selected ? ">" : " ", games[i]);
-            printf("\nFile %d of %d\n", selected + 1, gameCount);
+            printf("\nItem %d of %d\n", selected + 1, gameCount);
         }
 
         printf("\n%s\n", statusMessage);
@@ -130,14 +152,19 @@ int main()
         consoleSelect(&bottomScreen);
         consoleClear();
         printf("CONTROLS\n\n");
-        printf("UP / DOWN  - Choose file\n");
-        printf("A          - Select file\n");
-        printf("Y          - Rescan folder\n");
+        printf("UP / DOWN  - Choose game\n");
+        printf("A          - Select / inspect\n");
+        printf("Y          - Rescan SD card\n");
         printf("START      - Exit\n\n");
-        printf("NOTE\n");
-        printf("Selecting a file does not run it yet.\n");
-        printf("The PSP CPU and graphics emulator\n");
-        printf("are still under development.\n");
+        printf("SELECTED PATH\n");
+        if (gameCount > 0)
+            printf("%.230s\n", gamePaths[selected]);
+        else
+            printf("(none)\n");
+
+        printf("\nEMULATOR STATUS\n");
+        printf("Game launching is not implemented.\n");
+        printf("This browser only finds files.\n");
 
         hidScanInput();
         const u32 keysDown = hidKeysDown;
@@ -147,10 +174,10 @@ int main()
         if ((keysDown & KEY_UP) && gameCount > 0 && selected > 0)
             --selected;
         if (keysDown & KEY_Y)
-            scanPspFolder();
+            scanPspFolders();
         if ((keysDown & KEY_A) && gameCount > 0) {
             snprintf(statusMessage, sizeof(statusMessage),
-                     "Selected: %.220s (loading is not implemented yet)", games[selected]);
+                     "Selected: %.220s (emulation not implemented)", games[selected]);
         }
         if (keysDown & KEY_START)
             break;
