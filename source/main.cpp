@@ -195,7 +195,9 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
             (((sectionAlignment & (sectionAlignment - 1)) == 0) &&
              (sectionFileOffset % sectionAlignment) ==
              (sectionAddress % sectionAlignment));
-        if (!alignmentValid ||
+        bool addressRangeValid = !(sectionFlags & 2) ||
+            (unsigned long long)sectionAddress + sectionBytes <= 0x100000000ULL;
+        if (!alignmentValid || !addressRangeValid ||
             (sectionType != 8 &&
              (sectionFileOffset > end - start ||
               sectionBytes > end - start - sectionFileOffset))) {
