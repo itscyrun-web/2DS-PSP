@@ -27,7 +27,7 @@ int main()
     while (aptMainLoop())
     {
         hidScanInput();
-        const u32 keysDown = hidKeysDown();
+        const u32 keysDown = hidKeysDown;
         if (keysDown & KEY_START)
             break;
     }
