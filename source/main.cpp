@@ -56,6 +56,16 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
 
     u16 elfType = readLe16(&elf[16]);
     u16 machine = readLe16(&elf[18]);
+    u32 elfVersion = readLe32(&elf[20]);
+    if (machine != 8) {
+        snprintf(info, infoSize, "ELF found, but its machine type is not MIPS.");
+        return false;
+    }
+    if (elfVersion != 1) {
+        snprintf(info, infoSize, "MIPS ELF found, but its ELF version is unsupported.");
+        return false;
+    }
+
     u32 entry = readLe32(&elf[24]);
     u32 programOffset = readLe32(&elf[28]);
     u32 sectionOffset = readLe32(&elf[32]);
