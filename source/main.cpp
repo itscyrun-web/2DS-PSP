@@ -125,8 +125,10 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
             ++loadableSegments;
             totalMemoryBytes += memoryBytes;
             if (flags & 1) ++executableSegments; // PF_X
+            // The entry point must refer to bytes stored in the ELF,
+            // not merely zero-filled memory reserved by the segment.
             if ((unsigned long long)entry >= virtualAddress &&
-                (unsigned long long)entry < (unsigned long long)virtualAddress + memoryBytes &&
+                (unsigned long long)entry < (unsigned long long)virtualAddress + fileBytes &&
                 (flags & 1))
                 entryPointMapped = true;
         }
