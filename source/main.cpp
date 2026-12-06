@@ -201,6 +201,33 @@ static void scanLoosePspFiles()
     closedir(dir);
 }
 
+static bool getPbpTitleFromPath(const char* path, char* title, size_t titleSize)
+{
+    FILE* file = fopen(path, "rb");
+    if (!file) return false;
+
+    unsigned char header[40];
+    if (fread(header, 1, sizeof(header), file) != sizeof(header) ||
+        header[0] != 0 || header[1] != 'P' ||
+        header[2] != 'B' || header[3] != 'P') {
+        fclose(file);
+        return false;
+    }
+
+    if (fseek(file, 0, SEEK_END) != 0) {
+        fclose(file);
+        return false;
+    }
+    long fileSize = ftell(file);
+    u32 start = readLe32(&header[8]);
+    u32 end = readLe32(&header[12]);
+    bool valid = fileSize >= 0 && start >= 40 && end > start &&
+                 end <= (u32)fileSize;
+    bool found = valid && readPbpTitle(file, start, end, title, titleSize);
+    fclose(file);
+    return found;
+}
+
 static void scanPspHomebrew()
 {
     DIR* dir = opendir(HOMEBREW_FOLDER);
@@ -225,7 +252,11 @@ static void scanPspHomebrew()
         fclose(eboot);
 
         char displayName[NAME_SIZE];
-        snprintf(displayName, sizeof(displayName), "%s [Homebrew]", entry->d_name);
+        char actualTitle[128] = {};
+        if (getPbpTitleFromPath(ebootPath, actualTitle, sizeof(actualTitle)))
+            snprintf(displayName, sizeof(displayName), "%.220s [Homebrew]", actualTitle);
+        else
+            snprintf(displayName, sizeof(displayName), "%.220s [Homebrew]", entry->d_name);
         addGame(displayName, ebootPath);
     }
 
