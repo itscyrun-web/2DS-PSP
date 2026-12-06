@@ -68,9 +68,38 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
         return false;
     }
 
-    snprintf(info, infoSize, "%s ELF; entry 0x%08lX; %u program headers.",
+    unsigned int loadableSegments = 0;
+    unsigned long totalMemoryBytes = 0;
+    for (u32 i = 0; i < programCount; ++i) {
+        unsigned char ph[32];
+        long phPosition = (long)start + (long)programOffset +
+                          (long)(i * programEntrySize);
+        if (fseek(file, phPosition, SEEK_SET) != 0 ||
+            fread(ph, 1, sizeof(ph), file) != sizeof(ph)) {
+            snprintf(info, infoSize, "ELF found, but a program header could not be read.");
+            return false;
+        }
+
+        u32 segmentType = readLe32(&ph[0]);
+        u32 fileOffset = readLe32(&ph[4]);
+        u32 fileBytes = readLe32(&ph[16]);
+        u32 memoryBytes = readLe32(&ph[20]);
+        if (segmentType == 1) { // PT_LOAD
+            if (fileOffset > end - start || fileBytes > end - start - fileOffset ||
+                memoryBytes < fileBytes) {
+                snprintf(info, infoSize, "ELF found, but a loadable segment has invalid bounds.");
+                return false;
+            }
+            ++loadableSegments;
+            totalMemoryBytes += memoryBytes;
+        }
+    }
+
+    snprintf(info, infoSize,
+             "%s ELF; entry 0x%08lX; %u headers; %u loadable segments; %lu memory bytes.",
              machine == 8 ? "MIPS" : "Unknown-machine",
-             (unsigned long)entry, (unsigned int)programCount);
+             (unsigned long)entry, (unsigned int)programCount,
+             loadableSegments, totalMemoryBytes);
     return machine == 8;
 }
 
