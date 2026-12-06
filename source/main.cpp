@@ -71,6 +71,8 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
     unsigned int loadableSegments = 0;
     unsigned long totalMemoryBytes = 0;
     bool entryPointMapped = false;
+    bool segmentsValid = true;
+    unsigned int executableSegments = 0;
     for (u32 i = 0; i < programCount; ++i) {
         unsigned char ph[32];
         long phPosition = (long)start + (long)programOffset +
@@ -86,27 +88,31 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
         u32 virtualAddress = readLe32(&ph[8]);
         u32 fileBytes = readLe32(&ph[16]);
         u32 memoryBytes = readLe32(&ph[20]);
+        u32 flags = readLe32(&ph[24]);
         if (segmentType == 1) { // PT_LOAD
             if (fileOffset > end - start || fileBytes > end - start - fileOffset ||
                 memoryBytes < fileBytes ||
                 (unsigned long long)virtualAddress + memoryBytes > 0x100000000ULL) {
-                snprintf(info, infoSize, "ELF found, but a loadable segment has invalid bounds.");
-                return false;
+                segmentsValid = false;
+                continue;
             }
             ++loadableSegments;
             totalMemoryBytes += memoryBytes;
+            if (flags & 1) ++executableSegments; // PF_X
             if ((unsigned long long)entry >= virtualAddress &&
-                (unsigned long long)entry < (unsigned long long)virtualAddress + memoryBytes)
+                (unsigned long long)entry < (unsigned long long)virtualAddress + memoryBytes &&
+                (flags & 1))
                 entryPointMapped = true;
         }
     }
 
     snprintf(info, infoSize,
-             "%s ELF; entry 0x%08lX (%s); %u headers; %u loadable segments; %lu memory bytes.",
+             "%s ELF; entry 0x%08lX (%s); %u headers; %u loadable / %u executable segments; %lu memory bytes; %s.",
              machine == 8 ? "MIPS" : "Unknown-machine",
-             (unsigned long)entry, entryPointMapped ? "mapped" : "unmapped",
-             (unsigned int)programCount, loadableSegments, totalMemoryBytes);
-    return machine == 8 && loadableSegments > 0 && entryPointMapped;
+             (unsigned long)entry, entryPointMapped ? "executable" : "not executable",
+             (unsigned int)programCount, loadableSegments, executableSegments,
+             totalMemoryBytes, segmentsValid ? "segment bounds valid" : "invalid segment bounds found");
+    return machine == 8 && segmentsValid && loadableSegments > 0 && entryPointMapped;
 }
 
 static bool readPbpTitle(FILE* file, u32 start, u32 end, char* title, size_t titleSize)
