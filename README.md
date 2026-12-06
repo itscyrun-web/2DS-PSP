@@ -2,16 +2,26 @@
 
 An experimental C++ homebrew project exploring whether PSP software can be supported on the New Nintendo 2DS XL.
 
-> **Status:** Early development. This first milestone is only a 3DS homebrew shell. It does not run PSP games yet, and it is not a PPSSPP port.
+> **Status:** Early development. The app builds as a native 3DS homebrew program and can browse PSP files on the SD card. It does not run PSP games yet, and it is not a PPSSPP port.
 
-## Current milestone
+## Current milestones
 
 - [x] Create a native 3DS `.3dsx` application shell
-- [ ] Build automatically with GitHub Actions
-- [ ] Add SD-card file browsing
+- [x] Build automatically with GitHub Actions
+- [x] Add an SD-card PSP file browser for `.iso`, `.cso`, and `.pbp` files
+- [ ] Read and validate a selected PSP file
 - [ ] Research PSP CPU (MIPS) emulation on the 3DS ARM11
 - [ ] Research graphics and audio translation
 - [ ] Prototype a tiny PSP homebrew test program
+
+## Try the file browser
+
+1. Create a folder named `roms/psp` at the root of your 2DS SD card.
+2. Put PSP files you are legally allowed to use in that folder.
+3. Launch `2DS-PSP.3dsx` from the Homebrew Launcher.
+4. Use **Up/Down** to select a file, **A** to select it, and **Y** to rescan.
+
+The browser currently recognizes `.iso`, `.cso`, and `.pbp` filenames. Selecting a file only displays its name; it does not load or emulate the game yet.
 
 ## Hardware reality check
 
@@ -25,7 +35,7 @@ The project uses the official devkitPro **devkitARM + libctru** toolchain.
 2. Open a devkitPro terminal.
 3. Run `make` in this repository.
 
-The build should produce `2DS-PSP.3dsx` and `2DS-PSP.smdh`.
+The build produces `2DS-PSP.3dsx` and `2DS-PSP.smdh`. The GitHub Actions workflow also publishes them as a downloadable build artifact.
 
 ## Run on your 2DS XL
 
@@ -33,7 +43,7 @@ Copy the generated `.3dsx` file to a folder on your SD card, for example `/3ds/2
 
 ## Project layout
 
-- `source/main.cpp` — initial app entry point and on-device status screen
+- `source/main.cpp` — app entry point and PSP file browser
 - `Makefile` — devkitPro 3DS build configuration
 - `.github/workflows/build.yml` — automated build
 
