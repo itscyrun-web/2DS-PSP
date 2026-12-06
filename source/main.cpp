@@ -15,6 +15,76 @@ static int selected = 0;
 static bool pspFolderAvailable = false;
 static bool homebrewFolderAvailable = false;
 static char statusMessage[NAME_SIZE] = "Put PSP files in /roms/psp or homebrew in /PSP/GAME";
+static char pbpInfo[512] = "Press A on a PBP file to inspect its header.";
+
+static u32 readLe32(const unsigned char* bytes)
+{
+    return (u32)bytes[0] |
+           ((u32)bytes[1] << 8) |
+           ((u32)bytes[2] << 16) |
+           ((u32)bytes[3] << 24);
+}
+
+static void inspectPbp(const char* path)
+{
+    FILE* file = fopen(path, "rb");
+    if (!file) {
+        snprintf(pbpInfo, sizeof(pbpInfo), "Could not open selected file.");
+        return;
+    }
+
+    if (fseek(file, 0, SEEK_END) != 0) {
+        fclose(file);
+        snprintf(pbpInfo, sizeof(pbpInfo), "Could not read file size.");
+        return;
+    }
+
+    long fileSize = ftell(file);
+    if (fileSize < 0 || fseek(file, 0, SEEK_SET) != 0) {
+        fclose(file);
+        snprintf(pbpInfo, sizeof(pbpInfo), "Could not determine file size.");
+        return;
+    }
+
+    unsigned char header[40];
+    size_t bytesRead = fread(header, 1, sizeof(header), file);
+    fclose(file);
+
+    if (bytesRead != sizeof(header)) {
+        snprintf(pbpInfo, sizeof(pbpInfo), "File is too small for a PBP header.");
+        return;
+    }
+
+    if (header[0] != 0x00 || header[1] != 'P' ||
+        header[2] != 'B' || header[3] != 'P') {
+        snprintf(pbpInfo, sizeof(pbpInfo), "Not a valid PBP file (magic mismatch).");
+        return;
+    }
+
+    u32 version = readLe32(&header[4]);
+    u32 offsets[8];
+    bool offsetsValid = true;
+    for (int i = 0; i < 8; ++i) {
+        offsets[i] = readLe32(&header[8 + (i * 4)]);
+        if (offsets[i] < sizeof(header) ||
+            offsets[i] > (u32)fileSize ||
+            (i > 0 && offsets[i] < offsets[i - 1])) {
+            offsetsValid = false;
+        }
+    }
+
+    snprintf(pbpInfo, sizeof(pbpInfo),
+             "PBP HEADER: VALID\nSize: %ld bytes\nVersion: 0x%08lX\n"
+             "Offsets: PARAM %lu  ICON0 %lu  ICON1 %lu  PIC0 %lu\n"
+             "          PIC1 %lu  SND0 %lu  DATA.PSP %lu  DATA.PSAR %lu\n"
+             "Offset table: %s",
+             fileSize, (unsigned long)version,
+             (unsigned long)offsets[0], (unsigned long)offsets[1],
+             (unsigned long)offsets[2], (unsigned long)offsets[3],
+             (unsigned long)offsets[4], (unsigned long)offsets[5],
+             (unsigned long)offsets[6], (unsigned long)offsets[7],
+             offsetsValid ? "looks valid" : "contains out-of-range or unordered values");
+}
 
 static bool isPspFile(const char* name)
 {
@@ -103,6 +173,7 @@ static void scanPspFolders()
     selected = 0;
     pspFolderAvailable = false;
     homebrewFolderAvailable = false;
+    snprintf(pbpInfo, sizeof(pbpInfo), "Press A on a PBP file to inspect its header.");
 
     scanLoosePspFiles();
     scanPspHomebrew();
@@ -153,7 +224,7 @@ int main()
         consoleClear();
         printf("CONTROLS\n\n");
         printf("UP / DOWN  - Choose game\n");
-        printf("A          - Select / inspect\n");
+        printf("A          - Inspect PBP header\n");
         printf("Y          - Rescan SD card\n");
         printf("START      - Exit\n\n");
         printf("SELECTED PATH\n");
@@ -162,9 +233,9 @@ int main()
         else
             printf("(none)\n");
 
-        printf("\nEMULATOR STATUS\n");
-        printf("Game launching is not implemented.\n");
-        printf("This browser only finds files.\n");
+        printf("\nPBP INSPECTOR\n");
+        printf("%s\n", pbpInfo);
+        printf("\nNote: inspection only; no game loading.\n");
 
         hidScanInput();
         const u32 keysDown = hidKeysDown;
@@ -176,8 +247,15 @@ int main()
         if (keysDown & KEY_Y)
             scanPspFolders();
         if ((keysDown & KEY_A) && gameCount > 0) {
+            const char* path = gamePaths[selected];
+            const char* dot = strrchr(path, '.');
+            if (dot && (strcmp(dot, ".PBP") == 0 || strcmp(dot, ".pbp") == 0))
+                inspectPbp(path);
+            else
+                snprintf(pbpInfo, sizeof(pbpInfo),
+                         "Selected file is not a .PBP file.\nISO/CSO inspection is not implemented.");
             snprintf(statusMessage, sizeof(statusMessage),
-                     "Selected: %.220s (emulation not implemented)", games[selected]);
+                     "Inspected: %.220s", games[selected]);
         }
         if (keysDown & KEY_START)
             break;
