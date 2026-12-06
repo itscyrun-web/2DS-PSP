@@ -222,6 +222,10 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
                 }
                 if (nameOffset != 0) {
                     bool terminated = false;
+                    if (fseek(file, (long)start + namesOffset + nameOffset, SEEK_SET) != 0) {
+                        sectionsValid = false;
+                        break;
+                    }
                     for (u32 j = nameOffset; j < namesBytes; ++j) {
                         int ch = fgetc(file);
                         if (ch == EOF) break;
@@ -232,8 +236,6 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
                     }
                     if (!terminated) sectionsValid = false;
                 }
-                if (fseek(file, (long)start + namesOffset + nameOffset, SEEK_SET) != 0)
-                    sectionsValid = false;
             }
         }
     }
