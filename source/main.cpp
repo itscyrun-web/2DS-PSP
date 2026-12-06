@@ -25,6 +25,62 @@ static u32 readLe32(const unsigned char* bytes)
            ((u32)bytes[3] << 24);
 }
 
+static u16 readLe16(const unsigned char* bytes)
+{
+    return (u16)bytes[0] | ((u16)bytes[1] << 8);
+}
+
+static bool readPbpTitle(FILE* file, u32 start, u32 end, char* title, size_t titleSize)
+{
+    if (!file || !title || titleSize == 0 || end <= start || end - start < 20)
+        return false;
+
+    unsigned char h[20];
+    if (fseek(file, (long)start, SEEK_SET) != 0 ||
+        fread(h, 1, sizeof(h), file) != sizeof(h))
+        return false;
+    if (h[0] != 0 || h[1] != 'P' || h[2] != 'S' || h[3] != 'F')
+        return false;
+
+    u32 keyTable = readLe32(&h[8]);
+    u32 dataTable = readLe32(&h[12]);
+    u32 count = readLe32(&h[16]);
+    u32 size = end - start;
+    if (count > 128 || keyTable >= size || dataTable >= size ||
+        20 + count * 16 > size)
+        return false;
+
+    for (u32 i = 0; i < count; ++i) {
+        unsigned char e[16];
+        if (fseek(file, (long)start + 20 + (long)(i * 16), SEEK_SET) != 0 ||
+            fread(e, 1, sizeof(e), file) != sizeof(e))
+            return false;
+
+        u32 keyPos = keyTable + readLe16(&e[0]);
+        u32 length = readLe32(&e[4]);
+        u32 dataPos = readLe32(&e[12]);
+        if (keyPos >= size || dataPos > size - dataTable ||
+            length > size - dataTable - dataPos)
+            continue;
+
+        char key[32] = {};
+        if (fseek(file, (long)start + keyPos, SEEK_SET) != 0)
+            continue;
+        if (fread(key, 1, sizeof(key) - 1, file) == 0)
+            continue;
+        if (strcmp(key, "TITLE") != 0 || length == 0)
+            continue;
+
+        size_t n = length < titleSize - 1 ? length : titleSize - 1;
+        if (fseek(file, (long)start + dataTable + dataPos, SEEK_SET) != 0 ||
+            fread(title, 1, n, file) != n)
+            return false;
+        title[n] = '\\0';
+        return title[0] != '\\0';
+    }
+    return false;
+}
+
 static void inspectPbp(const char* path)
 {
     FILE* file = fopen(path, "rb");
@@ -48,15 +104,15 @@ static void inspectPbp(const char* path)
 
     unsigned char header[40];
     size_t bytesRead = fread(header, 1, sizeof(header), file);
-    fclose(file);
-
     if (bytesRead != sizeof(header)) {
+        fclose(file);
         snprintf(pbpInfo, sizeof(pbpInfo), "File is too small for a PBP header.");
         return;
     }
 
     if (header[0] != 0x00 || header[1] != 'P' ||
         header[2] != 'B' || header[3] != 'P') {
+        fclose(file);
         snprintf(pbpInfo, sizeof(pbpInfo), "Not a valid PBP file (magic mismatch).");
         return;
     }
@@ -73,17 +129,23 @@ static void inspectPbp(const char* path)
         }
     }
 
+    char title[128] = {};
+    bool titleFound = offsetsValid && offsets[1] > offsets[0] &&
+        readPbpTitle(file, offsets[0], offsets[1], title, sizeof(title));
+    fclose(file);
+
     snprintf(pbpInfo, sizeof(pbpInfo),
-             "PBP HEADER: VALID\nSize: %ld bytes\nVersion: 0x%08lX\n"
-             "Offsets: PARAM %lu  ICON0 %lu  ICON1 %lu  PIC0 %lu\n"
-             "          PIC1 %lu  SND0 %lu  DATA.PSP %lu  DATA.PSAR %lu\n"
-             "Offset table: %s",
+             "PBP HEADER: VALID\\nTitle: %.100s\\nSize: %ld bytes\\nVersion: 0x%08lX\\n"
+             "PARAM %lu  ICON0 %lu  ICON1 %lu  PIC0 %lu\\n"
+             "PIC1 %lu  SND0 %lu  DATA.PSP %lu  DATA.PSAR %lu\\n"
+             "Offsets: %s",
+             titleFound ? title : "Not found",
              fileSize, (unsigned long)version,
              (unsigned long)offsets[0], (unsigned long)offsets[1],
              (unsigned long)offsets[2], (unsigned long)offsets[3],
              (unsigned long)offsets[4], (unsigned long)offsets[5],
              (unsigned long)offsets[6], (unsigned long)offsets[7],
-             offsetsValid ? "looks valid" : "contains out-of-range or unordered values");
+             offsetsValid ? "valid-looking" : "invalid / unordered");
 }
 
 static bool hasExtension(const char* path, const char* wanted)
