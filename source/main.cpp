@@ -94,6 +94,29 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
     unsigned int executableSegments = 0;
     unsigned int executableSections = 0;
     bool sectionsValid = true;
+
+    // Validate the section-name string-table reference when one is present.
+    u16 sectionNameIndex = readLe16(&elf[50]);
+    if (sectionCount > 0 && sectionNameIndex != 0) {
+        if (sectionNameIndex >= sectionCount) {
+            sectionsValid = false;
+        } else {
+            unsigned char nameSection[40];
+            long namePosition = (long)start + (long)sectionOffset +
+                                (long)(sectionNameIndex * sectionEntrySize);
+            if (fseek(file, namePosition, SEEK_SET) != 0 ||
+                fread(nameSection, 1, sizeof(nameSection), file) != sizeof(nameSection) ||
+                readLe32(&nameSection[4]) != 3) { // SHT_STRTAB
+                sectionsValid = false;
+            } else {
+                u32 nameOffset = readLe32(&nameSection[16]);
+                u32 nameBytes = readLe32(&nameSection[20]);
+                if (nameOffset > end - start || nameBytes > end - start - nameOffset)
+                    sectionsValid = false;
+            }
+        }
+    }
+
     for (u32 i = 0; i < programCount; ++i) {
         unsigned char ph[32];
         long phPosition = (long)start + (long)programOffset +
