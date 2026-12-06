@@ -95,6 +95,16 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
     unsigned int executableSections = 0;
     bool sectionsValid = true;
 
+    // ELF section header zero is reserved and must have SHT_NULL type.
+    if (sectionCount > 0) {
+        unsigned char nullSection[40];
+        if (fseek(file, (long)start + (long)sectionOffset, SEEK_SET) != 0 ||
+            fread(nullSection, 1, sizeof(nullSection), file) != sizeof(nullSection) ||
+            readLe32(&nullSection[4]) != 0) {
+            sectionsValid = false;
+        }
+    }
+
     // Validate the section-name string-table reference when one is present.
     u16 sectionNameIndex = readLe16(&elf[50]);
     if (sectionCount > 0 && sectionNameIndex != 0) {
