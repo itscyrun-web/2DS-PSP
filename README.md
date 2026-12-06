@@ -11,7 +11,7 @@ An experimental C++ homebrew project exploring whether PSP software can be suppo
 - [x] Add an SD-card PSP file browser for `.iso`, `.cso`, and `.pbp` files
 - [ ] Read and validate a selected PSP file
 - [x] Create a starter list of free PSP homebrew test titles
-- [ ] Scan the standard PSP/GAME homebrew folder layout
+- [x] Scan the standard PSP/GAME homebrew folder layout
 - [ ] Research PSP CPU (MIPS) emulation on the 3DS ARM11
 - [ ] Research graphics and audio translation
 - [ ] Prototype a tiny PSP homebrew test program
@@ -23,7 +23,7 @@ An experimental C++ homebrew project exploring whether PSP software can be suppo
 3. Launch `2DS-PSP.3dsx` from the Homebrew Launcher.
 4. Use **Up/Down** to select a file, **A** to select it, and **Y** to rescan.
 
-The browser currently recognizes `.iso`, `.cso`, and `.pbp` filenames in the `/roms/psp` folder. Selecting a file only displays its name; it does not load or emulate the game yet. See [HOMEBREW_GAMES.md](HOMEBREW_GAMES.md) for a starter list of free PSP homebrew projects to investigate. Game files are not bundled.
+The browser recognizes `.iso`, `.cso`, and `.pbp` files in `/roms/psp`, and detects homebrew apps with `PSP/GAME/<game>/EBOOT.PBP`. Selecting a file only displays its name; it does not load or emulate the game yet. See [HOMEBREW_GAMES.md](HOMEBREW_GAMES.md) for a starter list of free PSP homebrew projects to investigate. Game files are not bundled.
 
 ## Hardware reality check
 
