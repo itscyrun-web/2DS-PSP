@@ -70,6 +70,7 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
 
     unsigned int loadableSegments = 0;
     unsigned long totalMemoryBytes = 0;
+    bool entryPointMapped = false;
     for (u32 i = 0; i < programCount; ++i) {
         unsigned char ph[32];
         long phPosition = (long)start + (long)programOffset +
@@ -82,25 +83,30 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
 
         u32 segmentType = readLe32(&ph[0]);
         u32 fileOffset = readLe32(&ph[4]);
+        u32 virtualAddress = readLe32(&ph[8]);
         u32 fileBytes = readLe32(&ph[16]);
         u32 memoryBytes = readLe32(&ph[20]);
         if (segmentType == 1) { // PT_LOAD
             if (fileOffset > end - start || fileBytes > end - start - fileOffset ||
-                memoryBytes < fileBytes) {
+                memoryBytes < fileBytes ||
+                (unsigned long long)virtualAddress + memoryBytes > 0x100000000ULL) {
                 snprintf(info, infoSize, "ELF found, but a loadable segment has invalid bounds.");
                 return false;
             }
             ++loadableSegments;
             totalMemoryBytes += memoryBytes;
+            if ((unsigned long long)entry >= virtualAddress &&
+                (unsigned long long)entry < (unsigned long long)virtualAddress + memoryBytes)
+                entryPointMapped = true;
         }
     }
 
     snprintf(info, infoSize,
-             "%s ELF; entry 0x%08lX; %u headers; %u loadable segments; %lu memory bytes.",
+             "%s ELF; entry 0x%08lX (%s); %u headers; %u loadable segments; %lu memory bytes.",
              machine == 8 ? "MIPS" : "Unknown-machine",
-             (unsigned long)entry, (unsigned int)programCount,
-             loadableSegments, totalMemoryBytes);
-    return machine == 8;
+             (unsigned long)entry, entryPointMapped ? "mapped" : "unmapped",
+             (unsigned int)programCount, loadableSegments, totalMemoryBytes);
+    return machine == 8 && loadableSegments > 0 && entryPointMapped;
 }
 
 static bool readPbpTitle(FILE* file, u32 start, u32 end, char* title, size_t titleSize)
