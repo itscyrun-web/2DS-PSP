@@ -206,6 +206,21 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
         } else {
             u32 namesOffset = readLe32(&nameSection[16]);
             u32 namesBytes = readLe32(&nameSection[20]);
+            // A valid ELF section-name table starts with the empty name
+            // and contains a terminating NUL at the end of its data.
+            if (namesBytes == 0) {
+                sectionsValid = false;
+            } else {
+                unsigned char firstNameByte = 1;
+                unsigned char lastNameByte = 1;
+                if (fseek(file, (long)start + namesOffset, SEEK_SET) != 0 ||
+                    fread(&firstNameByte, 1, 1, file) != 1 ||
+                    fseek(file, (long)start + namesOffset + namesBytes - 1, SEEK_SET) != 0 ||
+                    fread(&lastNameByte, 1, 1, file) != 1 ||
+                    firstNameByte != 0 || lastNameByte != 0) {
+                    sectionsValid = false;
+                }
+            }
             for (u32 i = 0; i < sectionCount && sectionsValid; ++i) {
                 unsigned char sh[40];
                 long shPosition = (long)start + (long)sectionOffset +
