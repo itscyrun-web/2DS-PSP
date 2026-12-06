@@ -187,11 +187,18 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
 
         u32 sectionType = readLe32(&sh[4]);
         u32 sectionFlags = readLe32(&sh[8]);
+        u32 sectionAddress = readLe32(&sh[12]);
         u32 sectionFileOffset = readLe32(&sh[16]);
         u32 sectionBytes = readLe32(&sh[20]);
-        if (sectionType != 8 &&
-            (sectionFileOffset > end - start ||
-             sectionBytes > end - start - sectionFileOffset)) {
+        u32 sectionAlignment = readLe32(&sh[32]);
+        bool alignmentValid = sectionAlignment <= 1 ||
+            (((sectionAlignment & (sectionAlignment - 1)) == 0) &&
+             (sectionFileOffset % sectionAlignment) ==
+             (sectionAddress % sectionAlignment));
+        if (!alignmentValid ||
+            (sectionType != 8 &&
+             (sectionFileOffset > end - start ||
+              sectionBytes > end - start - sectionFileOffset))) {
             sectionsValid = false;
             break;
         }
