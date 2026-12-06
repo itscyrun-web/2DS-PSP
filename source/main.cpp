@@ -236,6 +236,14 @@ static bool inspectPspElf(FILE* file, u32 start, u32 end, char* info, size_t inf
                     break;
                 }
                 if (nameOffset != 0) {
+                    // A section name must begin immediately after a NUL
+                    // separator, not in the middle of another name.
+                    unsigned char previousByte = 1;
+                    if (fseek(file, (long)start + namesOffset + nameOffset - 1, SEEK_SET) != 0 ||
+                        fread(&previousByte, 1, 1, file) != 1 || previousByte != 0) {
+                        sectionsValid = false;
+                        break;
+                    }
                     bool terminated = false;
                     if (fseek(file, (long)start + namesOffset + nameOffset, SEEK_SET) != 0) {
                         sectionsValid = false;
